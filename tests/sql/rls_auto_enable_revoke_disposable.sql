@@ -6,6 +6,8 @@ BEGIN;
 
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
+CREATE ROLE disposable_ddl_writer NOLOGIN;
+GRANT CREATE ON SCHEMA public TO disposable_ddl_writer;
 
 CREATE OR REPLACE FUNCTION public.rls_auto_enable()
 RETURNS event_trigger
@@ -38,7 +40,10 @@ BEGIN
   END IF;
 END $$;
 
+-- Exercise the event trigger through a non-superuser DDL role, not only postgres.
+SET LOCAL ROLE disposable_ddl_writer;
 CREATE TABLE public.disposable_rls_before (id integer PRIMARY KEY);
+RESET ROLE;
 
 DO $$
 BEGIN
@@ -50,7 +55,9 @@ END $$;
 -- Execute the exact proposed migration, not a duplicate of its statements.
 \ir ../../supabase/migrations/20261119235500_revoke_rls_auto_enable_execute.sql
 
+SET LOCAL ROLE disposable_ddl_writer;
 CREATE TABLE public.disposable_rls_after (id integer PRIMARY KEY);
+RESET ROLE;
 
 DO $$
 BEGIN
