@@ -1,0 +1,88 @@
+name: Auth SSR and catalog integration
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/server/auth/**'
+      - 'src/app/api/v1/auth/**'
+      - 'src/app/tai-khoan-thuc/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'supabase/migrations/**'
+      - 'tests/integration/auth_ssr_local.mjs'
+      - '.github/workflows/auth-ssr-integration.yml'
+permissions:
+  contents: read
+concurrency:
+  group: auth-ssr-integration-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Verify pinned SDK lock and build
+        run: |
+          npm ci
+          npm run typecheck
+          npm run lint
+          npm test
+          npm run build
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
+        with:
+          version: 2.122.1
+      - name: Initialize isolated application-schema stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_ID
+          supabase --version
+          supabase init --help >/dev/null
+          supabase start --help >/dev/null
+          supabase status --help >/dev/null
+          if ! command -v psql >/dev/null; then
+            sudo apt-get -q update
+            sudo apt-get -qy install postgresql-client
+          fi
+          stack_dir="$(mktemp -d "$RUNNER_TEMP/algoacademy-ssr.XXXXXX")"
+          echo "LOCAL_SSR_DIR=$stack_dir" >> "$GITHUB_ENV"
+          cd "$stack_dir"
+          umask 077
+          supabase init
+          mkdir -p supabase/migrations
+          for name in 20261114033000_learner_profiles_rls.sql 20261119213000_competitive_topics.sql 20261120203000_cp_courses_readonly_rls.sql 20261205115210_user_roles_foundation.sql; do
+            cp "$GITHUB_WORKSPACE/supabase/migrations/$name" "supabase/migrations/$name"
+          done
+          # The managed-cloud ensure_rls event-trigger hardening migration has its
+          # own regression workflow and live Development validation. It depends
+          # on a cloud-provided function, so is not silently claimed as replayed here.
+          network="algoacademy-ssr-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker network create --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network" >/dev/null
+          echo "LOCAL_SSR_NETWORK=$network" >> "$GITHUB_ENV"
+          supabase start --network-id "$network" >/dev/null
+          supabase status -o json > "$stack_dir/status.json"
+      - name: Test real Next.js HTTP, cookies and catalog JWT isolation
+        env:
+          ALGOACADEMY_LOCAL_CI: I_CONFIRM_EPHEMERAL_LOOPBACK
+        run: |
+          node --check tests/integration/auth_ssr_local.mjs
+          node tests/integration/auth_ssr_local.mjs "$LOCAL_SSR_DIR/status.json"
+      - name: Stop disposable stack
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${LOCAL_SSR_DIR:-}" && "$LOCAL_SSR_DIR" == "$RUNNER_TEMP"/algoacademy-ssr.* && -d "$LOCAL_SSR_DIR" ]]; then
+            cd "$LOCAL_SSR_DIR"
+            if [[ -d supabase ]]; then supabase stop --no-backup >/dev/null; fi
+            cd "$RUNNER_TEMP"
+            rm -rf -- "$LOCAL_SSR_DIR"
+          fi
+          if [[ "${LOCAL_SSR_NETWORK:-}" == algoacademy-ssr-* ]]; then docker network rm "$LOCAL_SSR_NETWORK" >/dev/null; fi
