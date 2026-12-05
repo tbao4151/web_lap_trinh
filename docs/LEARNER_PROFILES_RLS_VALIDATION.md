@@ -13,6 +13,12 @@ The owner has explicitly designated the existing AlgoAcademy Supabase project as
 - **Still required:** actual Supabase Auth-issued signed access tokens for two test users, HTTP PostgREST owner-isolation tests and cleanup; SQL GUC simulation is not JWT or HTTP validation. Direct terminal DNS resolution for the Supabase project and GitHub failed. No local npm ci/lint/typecheck/build run.
 - **Migration history:** the Development management API generates its own version timestamps, which differ from filenames in Git. Do not blindly run db push against this database; reconcile history explicitly before any future synchronization. Rebuild the final database from the reviewed repository migration sequence at release, only after separate authorization.
 
+## Automated local Auth gate (2026-12-05; results pending)
+
+The existing PR workflow now has a separate job using Supabase CLI 2.122.1 and a one-use local Docker stack on a standard GitHub-hosted runner. It copies only the exact learner_profiles migration into an unlinked temporary project, restricts API access to IPv4 loopback, creates two synthetic Auth users using the local fixture admin key, obtains actual password-flow access tokens, runs the existing PostgREST owner-isolation assertions with an additional tampered-signature test, and verifies real Auth deletion/cascade cleanup. The admin key is used only for local Auth fixture management, never for the RLS requests. No hosted Supabase credentials, production project, paid resource, or schedule is used. The local status file and stack are discarded in an always-run cleanup step.
+
+The local stack is a real Auth/PostgREST integration test, distinct from the PostgreSQL GUC simulation. Its result must be checked at the new PR HEAD; adding the job is not evidence of a passing test. A managed Development HTTP smoke test remains distinct and should still be recorded separately; do not present local success as hosted validation.
+
 The remaining sections preserve the earlier historical evidence and manual test procedure. References to the old linked project as production and statements that these two migrations had not been applied reflect their original dates, not the current Development state.
 
 ## CI verification: disposable PostgreSQL 17 (2026-11-18)

@@ -7,6 +7,7 @@ on:
       - 'supabase/migrations/20261114033000_learner_profiles_rls.sql'
       - 'tests/sql/**'
       - 'tests/integration/learner_profiles_postgrest.mjs'
+      - 'tests/integration/learner_profiles_local_auth.mjs'
       - '.github/workflows/learner-profiles-rls.yml'
 
 permissions:
@@ -111,3 +112,88 @@ jobs:
           $$;
           ROLLBACK;
           SQL
+
+  supabase-auth-postgrest:
+    name: Supabase Auth-issued JWT / HTTP PostgREST (isolated local stack)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Install pinned local Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.122.1
+
+      - name: Create disposable stack and apply exact migration
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_ID
+          supabase --version
+          supabase init --help >/dev/null
+          supabase start --help >/dev/null
+          supabase status --help >/dev/null
+          stack_dir="$(mktemp -d "$RUNNER_TEMP/algoacademy-rls.XXXXXX")"
+          echo "LOCAL_RLS_DIR=$stack_dir" >> "$GITHUB_ENV"
+          cd "$stack_dir"
+          supabase init
+          mkdir -p supabase/migrations
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261114033000_learner_profiles_rls.sql" supabase/migrations/
+          # No supabase link, remote database URL, hosted key or cloud deployment.
+          umask 077
+          network="algoacademy-rls-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker network create --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network" >/dev/null
+          echo "LOCAL_RLS_NETWORK=$network" >> "$GITHUB_ENV"
+          supabase start --network-id "$network" >/dev/null
+          supabase status -o json > "$stack_dir/status.json"
+
+      - name: Run real Auth and PostgREST integration
+        env:
+          ALGOACADEMY_LOCAL_CI: I_CONFIRM_EPHEMERAL_LOOPBACK
+        run: |
+          node --check tests/integration/learner_profiles_local_auth.mjs
+          node --check tests/integration/learner_profiles_postgrest.mjs
+          node tests/integration/learner_profiles_local_auth.mjs "$LOCAL_RLS_DIR/status.json"
+
+      - name: Verify database fixture cleanup and RLS structure
+        shell: bash
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          if ! command -v psql >/dev/null; then
+            sudo apt-get -q update
+            sudo apt-get -qy install postgresql-client
+          fi
+          psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/sql/learner_profiles_structure.sql
+          psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF EXISTS (SELECT 1 FROM auth.users) OR EXISTS (SELECT 1 FROM public.learner_profiles) THEN
+              RAISE EXCEPTION 'Auth users or cascaded profiles remained after local fixture cleanup';
+            END IF;
+          END
+          $$;
+          SELECT 'PASS: zero Auth users and profiles after real Auth deletion' AS result;
+          SQL
+
+      - name: Stop disposable stack
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${LOCAL_RLS_DIR:-}" && "$LOCAL_RLS_DIR" == "$RUNNER_TEMP"/algoacademy-rls.* && -d "$LOCAL_RLS_DIR" ]]; then
+            cd "$LOCAL_RLS_DIR"
+            if [[ -d supabase ]]; then
+              supabase stop --no-backup >/dev/null
+            fi
+            cd "$RUNNER_TEMP"
+            rm -rf -- "$LOCAL_RLS_DIR"
+          fi
+          if [[ "${LOCAL_RLS_NETWORK:-}" == algoacademy-rls-* ]]; then
+            docker network rm "$LOCAL_RLS_NETWORK" >/dev/null
+          fi

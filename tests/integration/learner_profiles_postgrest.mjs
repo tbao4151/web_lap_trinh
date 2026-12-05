@@ -8,23 +8,26 @@ const required = (name) => {
   assert(value, `Missing ${name}`);
   return value;
 };
-assert.equal(
-  required('ALGOACADEMY_DISPOSABLE_CONFIRM'),
-  'I_CONFIRM_DISPOSABLE_PROJECT',
-  'Refusing to run without explicit disposable-project confirmation',
-);
+const confirmation = required('ALGOACADEMY_DISPOSABLE_CONFIRM');
+const local = confirmation === 'I_CONFIRM_EPHEMERAL_LOOPBACK';
+assert(local || confirmation === 'I_CONFIRM_DISPOSABLE_PROJECT', 'Explicit disposable-target confirmation required');
 const url = new URL(required('SUPABASE_TEST_URL'));
-assert.equal(url.protocol, 'https:', 'HTTPS is required');
-assert.equal(url.pathname, '/', 'Supply only the project root URL');
+assert(url.pathname === '/' && !url.username && !url.password && !url.search && !url.hash, 'Supply only a project root URL');
 const expectedHost = required('SUPABASE_TEST_EXPECTED_HOST');
 assert.equal(url.hostname, expectedHost, 'Target host does not match the reviewed disposable project');
-assert.match(url.hostname, /^[a-z0-9-]+\.supabase\.co$/, 'Expected a Supabase project hostname');
+if (local) {
+  assert(url.origin === 'http://127.0.0.1:54321', 'Local mode is restricted to the ephemeral IPv4 loopback API');
+} else {
+  assert(url.protocol === 'https:' && !url.port, 'Hosted mode requires HTTPS on the default port');
+  assert.match(url.hostname, /^[a-z0-9-]+\.supabase\.co$/, 'Expected a Supabase project hostname');
+}
 // Use the legacy anon JWT key for an explicit anonymous Authorization header.
 const apiKey = required('SUPABASE_TEST_ANON_KEY');
 assert.equal(apiKey.split('.').length, 3, 'Expected legacy JWT anon key (not a publishable key)');
 const anonClaims = JSON.parse(Buffer.from(apiKey.split('.')[1], 'base64url').toString('utf8'));
 assert.equal(anonClaims.role, 'anon', 'Refusing a service_role or non-anon API key');
-assert.equal(anonClaims.iss, 'supabase', 'Unexpected legacy anon key issuer');
+assert((local ? ['supabase', 'supabase-demo'] : ['supabase']).includes(anonClaims.iss), 'Unexpected legacy anon key issuer');
+if (!local) assert.equal(anonClaims.ref, url.hostname.split('.')[0], 'Anon key project ref mismatch');
 const tokenA = required('SUPABASE_TEST_JWT_A');
 const tokenB = required('SUPABASE_TEST_JWT_B');
 const decode = (token) => {
@@ -43,13 +46,14 @@ assert.equal(a.iss, b.iss, 'JWT issuers must match');
 // A substring check could accept a different project whose ref contains this ref.
 // Supabase Auth access tokens use the exact GoTrue issuer for their project.
 const expectedIssuer = new URL('auth/v1', url).toString().replace(/\/$/, '');
-assert.equal(a.iss, expectedIssuer, 'JWT issuer must exactly match the disposable project');
+assert((local ? [expectedIssuer, 'http://localhost:54321/auth/v1'] : [expectedIssuer]).includes(a.iss), 'JWT issuer must match the disposable project');
 const table = new URL('rest/v1/learner_profiles', url);
 const request = async (jwt, method, query = '', body) => {
   const endpoint = new URL(table);
   endpoint.search = query;
   const response = await fetch(endpoint, {
     method,
+    redirect: 'error',
     headers: {
       apikey: apiKey,
       ...(jwt ? { Authorization: `Bearer ${jwt}` } : { Authorization: `Bearer ${apiKey}` }),
@@ -79,6 +83,9 @@ try {
   // Never mutate profiles that existed before this run.
   assert.equal(rows(await request(tokenA, 'GET', select(a.sub)), 'preflight A').length, 0);
   assert.equal(rows(await request(tokenB, 'GET', select(b.sub)), 'preflight B').length, 0);
+  const tokenParts = tokenA.split('.');
+  tokenParts[2] = (tokenParts[2][0] === 'A' ? 'B' : 'A') + tokenParts[2].slice(1);
+  denied(await request(tokenParts.join('.'), 'GET', select(a.sub)), 'tampered JWT signature');
   const anonRead = await request(null, 'GET', 'select=user_id');
   denied(anonRead, 'anon SELECT (table grants are intentionally revoked)');
   // A broken anon INSERT policy could persist a row before the assertion fails.
@@ -108,6 +115,7 @@ try {
   assert.equal(updatedA[0].display_name, 'updated A');
 
   // B has no row yet: a rejected reassignment cannot be explained by duplicate PK.
+  owned.add(b.sub);
   denied(await request(tokenA, 'PATCH', `user_id=eq.${a.sub}`, { user_id: b.sub }), 'A ownership reassignment');
   // Verify both sides after rejection; a failed response alone does not prove
   // that the primary key and row ownership remained unchanged.
@@ -142,8 +150,10 @@ try {
   assert.equal(rows(await request(tokenB, 'GET', select(b.sub)), 'B retains own profile').length, 1);
 
   assert.equal(rows(await request(tokenB, 'DELETE', `user_id=eq.${b.sub}`), 'B delete').length, 1);
+  assert.equal(rows(await request(tokenB, 'GET', select(b.sub)), 'B absent after delete').length, 0);
   owned.delete(b.sub);
   assert.equal(rows(await request(tokenA, 'DELETE', `user_id=eq.${a.sub}`), 'A delete').length, 1);
+  assert.equal(rows(await request(tokenA, 'GET', select(a.sub)), 'A absent after delete').length, 0);
   owned.delete(a.sub);
   console.log('PASS: disposable Supabase PostgREST JWT owner-isolation checks');
 } finally {
