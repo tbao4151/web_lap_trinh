@@ -1,9 +1,9 @@
-name: User Roles PostgreSQL RLS (review candidate)
+name: User Roles PostgreSQL RLS
 on:
   pull_request:
     branches: [main]
     paths:
-      - 'supabase/proposals/user_roles_foundation.sql'
+      - 'supabase/migrations/20261205115210_user_roles_foundation.sql'
       - 'tests/sql/user_roles_*.sql'
       - 'tests/integration/user_roles_local_auth.mjs'
       - '.github/workflows/user-roles-rls.yml'
@@ -51,9 +51,12 @@ jobs:
           create role anon nologin;
           create role authenticated nologin;
           create role service_role nologin bypassrls;
+          create role supabase_auth_admin nologin;
           create schema auth;
           create table auth.users(id uuid primary key, raw_user_meta_data jsonb);
-          grant usage on schema public to anon, authenticated, service_role;
+          grant usage on schema public to anon, authenticated, service_role, supabase_auth_admin;
+          grant usage on schema auth to supabase_auth_admin;
+          grant select,delete on auth.users to supabase_auth_admin;
           SQL
       - name: Test role candidate in a rollback transaction
         run: psql -X -v ON_ERROR_STOP=1 -f tests/sql/user_roles_regression.sql
@@ -70,14 +73,13 @@ jobs:
         uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
         with:
           version: 2.122.1
-      - name: Generate migration in a temporary unlinked project
+      - name: Apply repository migration in a temporary unlinked project
         shell: bash
         run: |
           set -euo pipefail
           unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_ID
           supabase --version
           supabase init --help >/dev/null
-          supabase migration new --help >/dev/null
           supabase start --help >/dev/null
           supabase status --help >/dev/null
           stack_dir="$(mktemp -d "$RUNNER_TEMP/algoacademy-role.XXXXXX")"
@@ -85,15 +87,10 @@ jobs:
           cd "$stack_dir"
           umask 077
           supabase init
-          supabase migration new user_roles_foundation
-          shopt -s nullglob
-          migrations=(supabase/migrations/*_user_roles_foundation.sql)
-          test "${#migrations[@]}" -eq 1
-          migration="${migrations[0]}"
-          name="$(basename "$migration")"
-          [[ "$name" =~ ^[0-9]{14}_user_roles_foundation\.sql$ ]]
-          cp "$GITHUB_WORKSPACE/supabase/proposals/user_roles_foundation.sql" "$migration"
-          cmp "$migration" "$GITHUB_WORKSPACE/supabase/proposals/user_roles_foundation.sql"
+          mkdir -p supabase/migrations
+          name="20261205115210_user_roles_foundation.sql"
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261205115210_user_roles_foundation.sql" "supabase/migrations/$name"
+          cmp "supabase/migrations/$name" "$GITHUB_WORKSPACE/supabase/migrations/20261205115210_user_roles_foundation.sql"
           echo "LOCAL_ROLE_MIGRATION=$name" >> "$GITHUB_ENV"
           network="algoacademy-role-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           docker network create --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network" >/dev/null
@@ -110,7 +107,7 @@ jobs:
           fi
           node --check tests/integration/user_roles_local_auth.mjs
           node tests/integration/user_roles_local_auth.mjs "$LOCAL_ROLE_DIR/status.json"
-      - name: Verify generated migration history
+      - name: Verify exact repository migration history
         shell: bash
         env:
           PGPASSWORD: postgres

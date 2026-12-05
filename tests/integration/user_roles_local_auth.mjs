@@ -92,24 +92,29 @@ function grantTeacher(f, by) {
   localSQL("insert into public.user_roles(user_id,role,assigned_by) values ('"+f.id+"','teacher','"+by.id+"');");
 }
 let cleanupFailed = false;
+let primaryFailure = false;
+let stage = 'fixture initialization';
 try {
   assert(localSQL("select (select count(*) from auth.users) || ':' || (select count(*) from public.user_roles) || ':' || (select count(*) from algoacademy_private.role_assignment_audit);") === '0:0:0', 'Expected empty disposable database');
   const a = await createFixture('a');
   const b = await createFixture('b');
   assert(a.id !== b.id, 'Expected distinct Auth users');
 
+  stage = 'signed JWT metadata spoof';
   // Spoof a role through the actual user-editable Auth metadata endpoint.
   await ok('/auth/v1/user','PUT',anon,a.token,{data:{role:'admin'}});
   await signIn(a);
   assert(claims(a.token).user_metadata?.role === 'admin', 'Expected user-editable metadata in signed JWT');
   assert((await lookup(a)).length === 0, 'User metadata must not create trusted grants');
 
+  stage = 'client privilege denial';
   for (const [key,jwt] of [[anon,anon],[anon,a.token],[anon,b.token]]) {
     await denied(rolePath+'?select=role','GET',key,jwt);
     await denied(rolePath,'POST',key,jwt,{user_id:a.id,role:'admin'});
     await denied(rolePath+filter(b),'PATCH',key,jwt,{role:'admin'});
     await denied(rolePath+filter(b),'DELETE',key,jwt);
   }
+  stage = 'trusted grant and service privilege denial';
   grantTeacher(b,a);
   assert((await lookup(a)).length === 0, 'A must remain learner');
   let rows = await lookup(b);
@@ -121,21 +126,29 @@ try {
   await denied(rolePath+filter(b),'DELETE',adminKey,adminKey);
   assert((await lookup(b)).length === 1, 'Denied service write changed grant');
 
+  stage = 'fresh revocation lookup';
   const previousToken = b.token;
   localSQL("delete from public.user_roles where user_id='"+b.id+"' and role='teacher';");
   assert((await lookup(b)).length === 0, 'Revocation not visible to fresh server lookup');
   const stillValid = await ok('/auth/v1/user','GET',anon,previousToken);
   assert(stillValid?.id === b.id, 'Expected previously issued Auth JWT to remain valid');
   // This proves the registry changes immediately, not that an application guard is already wired.
+  stage = 'real Auth grantor deletion';
   grantTeacher(b,a);
   await removeFixture(a);
   rows = await lookup(b);
   assert(rows.length === 1 && rows[0].role === 'teacher' && rows[0].assigned_by === null,
     'Real Auth deletion failed to clear grant provenance or changed B grant');
+  stage = 'real Auth grantee deletion';
   await removeFixture(b);
+  stage = 'audit and cleanup verification';
   assert(localSQL("select (select count(*) from auth.users) || ':' || (select count(*) from public.user_roles) || ':' || (select count(*) from algoacademy_private.role_assignment_audit);") === '0:0:5', 'Auth deletion/cascade or audit count failed');
   assert(localSQL("select string_agg(operation || ':' || n, ',' order by operation) from (select operation,count(*) n from algoacademy_private.role_assignment_audit group by operation) s;") === 'DELETE:2,INSERT:2,UPDATE:1', 'Unexpected audit event types');
   console.log('PASS: real signed JWT metadata spoof, client/service denial, fresh revocation lookup, Auth FK cascade, audit and cleanup');
+} catch (error) {
+  primaryFailure = true;
+  console.error('Primary failure stage: ' + stage);
+  throw error;
 } finally {
   for (const f of fixtures) {
     if (f.deleted) continue;
@@ -145,5 +158,8 @@ try {
       try { await admin('/auth/v1/admin/users/'+f.id,'DELETE'); f.deleted = true; } catch {}
     }
   }
-  assert(!cleanupFailed, 'Fixture cleanup failed; discard disposable stack');
+  if (cleanupFailed) {
+    console.error('Fixture cleanup failed; discard disposable stack');
+    if (!primaryFailure) throw new Error('Fixture cleanup failed');
+  }
 }

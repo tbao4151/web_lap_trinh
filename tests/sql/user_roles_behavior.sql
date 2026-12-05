@@ -6,13 +6,13 @@ end $$;
 insert into auth.users(id,raw_user_meta_data) values ('00000000-0000-4000-8000-00000000000a','{"role":"admin"}'),('00000000-0000-4000-8000-00000000000b','{"role":"teacher"}');
 insert into public.user_roles(user_id,role) values ('00000000-0000-4000-8000-00000000000b','teacher');
 do $$declare r text; p text; begin
-foreach r in array array['anon','authenticated','service_role'] loop
+foreach r in array array['anon','authenticated','service_role','supabase_auth_admin'] loop
 foreach p in array array['INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER'] loop
 if has_table_privilege(r,'public.user_roles',p) then raise exception 'Write privilege leaked: % %',r,p; end if;
 end loop;
 if has_schema_privilege(r,'algoacademy_private','USAGE') or has_table_privilege(r,'algoacademy_private.role_assignment_audit','SELECT') or has_function_privilege(r,'algoacademy_private.audit_role_assignment()','EXECUTE') then raise exception 'Private audit access leaked: %',r; end if;
 end loop;
-if has_table_privilege('anon','public.user_roles','SELECT') or has_table_privilege('authenticated','public.user_roles','SELECT') or not has_table_privilege('service_role','public.user_roles','SELECT') then raise exception 'Role read privileges wrong'; end if;
+if has_table_privilege('anon','public.user_roles','SELECT') or has_table_privilege('authenticated','public.user_roles','SELECT') or has_table_privilege('supabase_auth_admin','public.user_roles','SELECT') or not has_table_privilege('service_role','public.user_roles','SELECT') then raise exception 'Role read privileges wrong'; end if;
 if (select count(*) from algoacademy_private.role_assignment_audit)<>1 then raise exception 'Grant audit missing'; end if;
 begin insert into public.user_roles(user_id,role) values ('00000000-0000-4000-8000-00000000000a','owner'); raise exception 'Invalid role accepted'; exception when check_violation then null; end;
 end $$;
@@ -49,4 +49,8 @@ delete from auth.users where id='00000000-0000-4000-8000-00000000000b';
 do $$begin
 if exists(select 1 from public.user_roles) or exists(select 1 from auth.users) then raise exception 'Cascade failed'; end if;
 if (select count(*) from algoacademy_private.role_assignment_audit)<>5 then raise exception 'Unexpected audit event count'; end if;
+end $$;
+do $$begin
+if not exists (select 1 from pg_proc where oid='algoacademy_private.audit_role_assignment()'::regprocedure and prosecdef and proconfig @> array['search_path=pg_catalog']) then raise exception 'Audit function security configuration unexpected'; end if;
+if exists (select 1 from pg_proc p,lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a where p.oid='algoacademy_private.audit_role_assignment()'::regprocedure and a.grantee=0 and a.privilege_type='EXECUTE') then raise exception 'PUBLIC execute leaked'; end if;
 end $$;
