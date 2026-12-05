@@ -64,3 +64,8 @@
 - `/quan-tri/noi-dung` — Kiểm duyệt trạng thái xuất bản khóa học.
 - `/quan-tri/don-hang` — Nhật ký kích hoạt khóa học minh họa.
 - `/quan-tri/cau-hinh` — Cấu hình thương hiệu và phân loại đa mảng kiến thức.
+
+## Real learning pilot — B006/B007 (2026-12-05)
+
+- B006 database and API SQL/JWT integration PASS at b1f0c0a; exact migration applied and rollback regression passed on Development. No learning records persisted.
+- B007 adds isolated `/hoc-thu` and `/hoc-thu/[lessonId]` read-only pages using real anonymous RLS data. First 50 previews, text/code/callout, loading/empty/error/not-found states. No fake course progress, no judge, no privileged key; plain escaped text. Existing Demo remains unchanged. New HTML integration/quality CI pending; visual/mobile UAT pending. Feature flag disabled by default and in production. See [LESSON_BLOCKS_FOUNDATION.md](LESSON_BLOCKS_FOUNDATION.md).

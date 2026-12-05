@@ -71,3 +71,21 @@ export function parsePreviewLesson(value:unknown,requestedId:string):PreviewLess
   if(new TextEncoder().encode(JSON.stringify(result)).byteLength>1048576)return null;
   return result;
 }
+
+/** Minimal published preview index. 51 rows detect the first-page boundary. */
+export type PreviewIndexItem = Readonly<{id:string;title:string;revision:number}>;
+export type PreviewIndex = Readonly<{items:readonly PreviewIndexItem[];hasMore:boolean}>;
+export function parsePreviewIndex(value:unknown):PreviewIndex|null{
+  if(!Array.isArray(value)||value.length>51)return null;
+  const ids=new Set<string>(),items:PreviewIndexItem[]=[];
+  for(const row of value){
+    if(!record(row)||!exact(row,['id','title','revision','is_preview','status'])
+      ||typeof row.id!=='string'||!validLessonId(row.id)||ids.has(row.id.toLowerCase())
+      ||row.is_preview!==true||row.status!=='published'||typeof row.title!=='string'
+      ||row.title.trim().length===0||Array.from(row.title).length>200
+      ||typeof row.revision!=='number'||!Number.isInteger(row.revision)||row.revision<1||row.revision>2147483647)return null;
+    const id=row.id.toLowerCase();ids.add(id);
+    items.push(Object.freeze({id,title:row.title,revision:row.revision}));
+  }
+  return Object.freeze({items:Object.freeze(items.slice(0,50)),hasMore:items.length>50});
+}

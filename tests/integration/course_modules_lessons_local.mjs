@@ -137,10 +137,37 @@ try{
   sql("update public.lessons set is_preview=true where id='"+l1+"';");
   assert.equal((await preview(l1)).status,200);
   console.log('PASS: B006 real JWT and Next.js preview API, write denial, private note isolation, preview closure');
+  stage='B007 real preview pages';
+  async function page(path){
+    const res=await fetch('http://127.0.0.1:3000'+path,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)});
+    return {status:res.status,html:await res.text(),cache:res.headers.get('cache-control')||''};
+  }
+  const indexPage=await page('/hoc-thu');
+  assert.equal(indexPage.status,200);
+  assert(indexPage.html.includes('data-preview-index')&&indexPage.html.includes('/hoc-thu/'+l1),'Preview list missing real lesson');
+  assert(!indexPage.html.includes('/hoc-thu/'+l2),'Closed lesson in preview index');
+  const detailPage=await page('/hoc-thu/'+l1);
+  assert.equal(detailPage.status,200);
+  assert(detailPage.html.includes('data-lesson-preview')&&detailPage.html.includes('Remember logarithmic time'),'Real lesson blocks missing');
+  assert(!detailPage.html.includes('Private instructor fixture'),'Private note leaked into page');
+  assert(!detailPage.cache.includes('s-maxage='),'Shared caching on preview detail');
+  // Markup-looking payload must remain text, never an actual element.
+  sql("update public.lesson_blocks set payload=jsonb_build_object('text','<span id=\"aa-fixture-markup\">literal</span>') where lesson_id='"+l1+"' and kind='text';");
+  const escaped=await page('/hoc-thu/'+l1);
+  assert(escaped.html.includes('&lt;span')&&escaped.html.includes('aa-fixture-markup'),'Escaped text not rendered');
+  assert(!escaped.html.includes('<span id="aa-fixture-markup">'),'Raw markup rendered');
+  sql("update public.lessons set is_preview=false where id='"+l1+"';");
+  const hiddenPage=await page('/hoc-thu/'+l1);
+  assert(!hiddenPage.html.includes('data-lesson-preview')&&!hiddenPage.html.includes('Remember logarithmic time'),'Closed lesson rendered');
+  const emptyPage=await page('/hoc-thu');
+  assert(emptyPage.html.includes('Chưa có bài học thử')&&!emptyPage.html.includes('data-preview-index'),'Empty preview state missing');
+  sql("update public.lessons set is_preview=true where id='"+l1+"';");
+  console.log('PASS: B007 real preview list, safe lesson rendering, closed/empty states');
   stage='ancestor changes';
   sql("update public.cp_courses set status='archived' where id='"+c1+"';");
   assert.deepEqual(await rows('/rest/v1/lessons?select=slug',b.jwt),[{slug:'b005-visible-python'}]);
   assert.equal((await preview(l1)).status,404,'Archived course content still available');
+  assert(!(await page('/hoc-thu/'+l1)).html.includes('data-lesson-preview'),'Archived course rendered in UI');
   sql("update public.course_modules set status='draft' where id='"+m2+"';");
   assert.deepEqual(await rows('/rest/v1/lessons?select=slug',a.jwt),[]);
   console.log('PASS: real JWT direct/nested RLS, client write matrix, metadata spoof, fresh ancestor visibility');
