@@ -52,3 +52,22 @@ export function parseLearnerBlocks(value:unknown,lessonId:string):readonly Learn
   }
   return Object.freeze(blocks.sort((a,b)=>a.position-b.position));
 }
+
+export type PreviewLesson = Readonly<{id:string;title:string;revision:number;blocks:readonly LearnerBlock[]}>;
+export function validLessonId(id:string):boolean{return uuid.test(id);}
+
+/** Strict projection; never forward raw PostgREST rows. */
+export function parsePreviewLesson(value:unknown,requestedId:string):PreviewLesson|null{
+  if(!validLessonId(requestedId)||!value||typeof value!=='object'||Array.isArray(value))return null;
+  const row=value as Record<string,unknown>;
+  const keys=['id','title','revision','is_preview','status','lesson_blocks'];
+  if(Reflect.ownKeys(row).length!==keys.length||!keys.every(k=>Object.hasOwn(row,k)))return null;
+  if(typeof row.id!=='string'||row.id!==requestedId.toLowerCase()||row.is_preview!==true||row.status!=='published'
+    ||typeof row.title!=='string'||row.title.trim().length===0||Array.from(row.title).length>200
+    ||typeof row.revision!=='number'||!Number.isInteger(row.revision)||row.revision<1||row.revision>2147483647)return null;
+  const blocks=parseLearnerBlocks(row.lesson_blocks,row.id);
+  if(!blocks)return null;
+  const result=Object.freeze({id:row.id,title:row.title,revision:row.revision,blocks});
+  if(new TextEncoder().encode(JSON.stringify(result)).byteLength>1048576)return null;
+  return result;
+}

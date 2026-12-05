@@ -4,6 +4,10 @@ on:
     branches: [main]
     paths:
       - 'supabase/migrations/20261205131656_course_modules_lessons_readonly.sql'
+      - 'supabase/proposals/lesson_blocks_preview.sql'
+      - 'tests/sql/lesson_blocks_*.sql'
+      - 'src/server/learning/**'
+      - 'src/app/api/v1/learning/**'
       - 'tests/sql/course_modules_lessons_*.sql'
       - 'tests/integration/course_modules_lessons_local.mjs'
       - '.github/workflows/course-modules-lessons-rls.yml'
@@ -23,16 +27,22 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '22'
+          cache: npm
+      - name: Build actual Next.js preview API
+        run: |
+          npm ci
+          npm run build
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
         with:
           version: 2.122.1
-      - name: Apply exact repository migration in unlinked local stack
+      - name: Apply B005 and generate B006 migration in unlinked local stack
         shell: bash
         run: |
           set -euo pipefail
           unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_ID
           supabase --version
           supabase init --help >/dev/null
+          supabase migration new --help >/dev/null
           supabase start --help >/dev/null
           supabase status --help >/dev/null
           if ! command -v psql >/dev/null; then
@@ -50,6 +60,17 @@ jobs:
           cp "$GITHUB_WORKSPACE/supabase/migrations/20261205131656_course_modules_lessons_readonly.sql" "supabase/migrations/$name"
           cmp "supabase/migrations/$name" "$GITHUB_WORKSPACE/supabase/migrations/20261205131656_course_modules_lessons_readonly.sql"
           echo "LOCAL_NESTED_MIGRATION=$name" >> "$GITHUB_ENV"
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261205115210_user_roles_foundation.sql" supabase/migrations/
+          supabase migration new lesson_blocks_preview
+          shopt -s nullglob
+          candidates=(supabase/migrations/*_lesson_blocks_preview.sql)
+          test "${#candidates[@]}" -eq 1
+          candidate="${candidates[0]}"
+          candidate_name="$(basename "$candidate")"
+          [[ "$candidate_name" =~ ^[0-9]{14}_lesson_blocks_preview\.sql$ ]]
+          cp "$GITHUB_WORKSPACE/supabase/proposals/lesson_blocks_preview.sql" "$candidate"
+          cmp "$candidate" "$GITHUB_WORKSPACE/supabase/proposals/lesson_blocks_preview.sql"
+          echo "LOCAL_BLOCK_MIGRATION=$candidate_name" >> "$GITHUB_ENV"
           network="algoacademy-nested-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           docker network create --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network" >/dev/null
           echo "LOCAL_NESTED_NETWORK=$network" >> "$GITHUB_ENV"
@@ -62,13 +83,20 @@ jobs:
         run: |
           set -euo pipefail
           psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/sql/course_modules_lessons_regression.sql
+          psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/sql/lesson_blocks_regression.sql
           version="${LOCAL_NESTED_MIGRATION%%_*}"
           [[ "$version" =~ ^[0-9]{14}$ ]]
           actual="$(psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -Atq -v ON_ERROR_STOP=1 -c "select version from supabase_migrations.schema_migrations where version='$version'")"
           test "$actual" = "$version"
           printf 'VERIFIED_MIGRATION_FILE=%s\n' "$LOCAL_NESTED_MIGRATION"
           printf 'VERIFIED_MIGRATION_SHA256=%s\n' "$(sha256sum "$LOCAL_NESTED_DIR/supabase/migrations/$LOCAL_NESTED_MIGRATION" | cut -d' ' -f1)"
-      - name: Real Auth JWT and PostgREST direct/embedded tests
+          block_version="${LOCAL_BLOCK_MIGRATION%%_*}"
+          [[ "$block_version" =~ ^[0-9]{14}$ ]]
+          actual="$(psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -Atq -v ON_ERROR_STOP=1 -c "select version from supabase_migrations.schema_migrations where version='$block_version'")"
+          test "$actual" = "$block_version"
+          printf 'VERIFIED_BLOCK_MIGRATION_FILE=%s\n' "$LOCAL_BLOCK_MIGRATION"
+          printf 'VERIFIED_BLOCK_MIGRATION_SHA256=%s\n' "$(sha256sum "$LOCAL_NESTED_DIR/supabase/migrations/$LOCAL_BLOCK_MIGRATION" | cut -d' ' -f1)"
+      - name: Real Auth JWT, PostgREST and Next.js preview HTTP tests
         env:
           ALGOACADEMY_LOCAL_CI: I_CONFIRM_EPHEMERAL_LOOPBACK
         run: |
