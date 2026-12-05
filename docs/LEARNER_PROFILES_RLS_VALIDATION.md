@@ -1,6 +1,19 @@
 # Learner profiles migration: review and validation gate
 
-This document applies to `20261114033000_learner_profiles_rls.sql`. **The migration is not applied to the AlgoAcademy Supabase project or to production.** PostgreSQL-only CI checks have passed on a disposable test container (below), but real Supabase Auth JWT/PostgREST validation is still required before production consideration.
+## Current status — 2026-12-05 (Development only)
+
+The owner has explicitly designated the existing AlgoAcademy Supabase project as Development/Testing until a separately approved clean production initialization. This supersedes the historical statements below that the linked project was production and migrations were not applied. It does **not** authorize merging main, production deployment, paid resources, changes to automatic schedules, or an immediate database reset.
+
+- GitHub main checked: `a244a8510ae235732f4ce93e311477b7e728d89c`; PR #43 tested head: `301ce3c6b4ad958373fd1d430e5ae95a394e60b7`; PR #50 tested head: `33f91fd6ae3cb067f0115e2ba372b2144bfcf0f5`. Both PRs remain Draft.
+- Supabase Development restored to ACTIVE_HEALTHY; verified zero auth users, zero public tables and zero recorded migrations before applying.
+- Applied exact repository migration `20261114033000_learner_profiles_rls.sql` (Git blob `a1b4c749b33b7db0427c860a61f70e389c58ea82`). Supabase management API recorded version `20261205102525`, name `learner_profiles_rls`.
+- Executed the repository structural assertion script against actual Supabase PostgreSQL: PASS. Executed the behavior script adapted from psql variables to SQL with two synthetic auth.users fixtures, transaction rollback, and additional foreign-key cascade/isolation/orphan assertions: PASS. Verified both auth.users and learner_profiles had zero rows after rollback.
+- PR #43 [PostgreSQL CI](https://github.com/tbao4151/web_lap_trinh/actions/runs/47508709722) and [Frontend CI](https://github.com/tbao4151/web_lap_trinh/actions/runs/47508709910) passed at tested head. Vercel commit status succeeded; no visual Preview inspection.
+- PR #50: checked the live function body, owner, SECURITY DEFINER, search_path and actual ensure_rls event trigger. Tested the exact `20261119235500_revoke_rls_auto_enable_execute.sql` under rollback on this Development database, checking effective privileges and automatic RLS on CREATE TABLE and CREATE TABLE AS. PASS. Applied the exact migration; Supabase management API recorded version `20261205102618`, name `revoke_rls_auto_enable_execute`. Post-apply verification of PUBLIC/anon/authenticated EXECUTE denial and real trigger operation passed. Probe tables were rolled back. Security Advisor returned zero lints.
+- **Still required:** actual Supabase Auth-issued signed access tokens for two test users, HTTP PostgREST owner-isolation tests and cleanup; SQL GUC simulation is not JWT or HTTP validation. Direct terminal DNS resolution for the Supabase project and GitHub failed. No local npm ci/lint/typecheck/build run.
+- **Migration history:** the Development management API generates its own version timestamps, which differ from filenames in Git. Do not blindly run db push against this database; reconcile history explicitly before any future synchronization. Rebuild the final database from the reviewed repository migration sequence at release, only after separate authorization.
+
+The remaining sections preserve the earlier historical evidence and manual test procedure. References to the old linked project as production and statements that these two migrations had not been applied reflect their original dates, not the current Development state.
 
 ## CI verification: disposable PostgreSQL 17 (2026-11-18)
 - Workflow: `.github/workflows/learner-profiles-rls.yml`; [successful run #44266255557](https://github.com/tbao4151/web_lap_trinh/actions/runs/44266255557) for commit `0735686a335912c969fa463154ecb0714c7b372e`.
