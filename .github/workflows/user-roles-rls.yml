@@ -1,0 +1,58 @@
+name: User Roles PostgreSQL RLS (review candidate)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/proposals/user_roles_foundation.sql'
+      - 'tests/sql/user_roles_*.sql'
+      - '.github/workflows/user-roles-rls.yml'
+permissions:
+  contents: read
+concurrency:
+  group: user-roles-rls-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  role-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGDATABASE: postgres
+      PGUSER: postgres
+      PGPASSWORD: disposable-ci-only
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get -q update
+            sudo apt-get -qy install postgresql-client
+          fi
+      - name: Initialize synthetic Auth schema and roles
+        run: |
+          test "$PGHOST" = "127.0.0.1"
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon nologin;
+          create role authenticated nologin;
+          create role service_role nologin bypassrls;
+          create schema auth;
+          create table auth.users(id uuid primary key, raw_user_meta_data jsonb);
+          grant usage on schema public to anon, authenticated, service_role;
+          SQL
+      - name: Test role candidate in a rollback transaction
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/sql/user_roles_regression.sql
