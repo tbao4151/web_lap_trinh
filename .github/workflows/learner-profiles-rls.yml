@@ -70,3 +70,44 @@ jobs:
             -v test_user_a=00000000-0000-4000-8000-00000000000a \
             -v test_user_b=00000000-0000-4000-8000-00000000000b \
             -f tests/sql/learner_profiles_behavior_psql.sql
+
+      - name: Verify profile foreign-key cascade and isolation (CI fixture only)
+        run: |
+          test "$PGHOST" = "127.0.0.1"
+          test "$PGDATABASE" = "postgres"
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN;
+          INSERT INTO public.learner_profiles (user_id, display_name)
+          VALUES ('00000000-0000-4000-8000-00000000000a', 'Cascade fixture A'),
+                 ('00000000-0000-4000-8000-00000000000b', 'Cascade fixture B');
+
+          DELETE FROM auth.users
+          WHERE id = '00000000-0000-4000-8000-00000000000a';
+
+          DO $$
+          BEGIN
+            IF EXISTS (
+              SELECT 1 FROM public.learner_profiles
+              WHERE user_id = '00000000-0000-4000-8000-00000000000a'
+            ) THEN
+              RAISE EXCEPTION 'Deleting fixture user A did not cascade to profile A';
+            END IF;
+            IF NOT EXISTS (
+              SELECT 1 FROM public.learner_profiles p
+              JOIN auth.users u ON u.id = p.user_id
+              WHERE p.user_id = '00000000-0000-4000-8000-00000000000b'
+                AND p.display_name = 'Cascade fixture B'
+            ) THEN
+              RAISE EXCEPTION 'Cascade modified or deleted fixture user/profile B';
+            END IF;
+            BEGIN
+              INSERT INTO public.learner_profiles (user_id, display_name)
+              VALUES ('00000000-0000-4000-8000-00000000000a', 'Orphan fixture');
+              RAISE EXCEPTION 'Foreign key accepted a profile without an auth user';
+            EXCEPTION WHEN foreign_key_violation THEN
+              NULL;
+            END;
+          END
+          $$;
+          ROLLBACK;
+          SQL
