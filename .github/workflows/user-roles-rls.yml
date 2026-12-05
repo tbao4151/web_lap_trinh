@@ -1,0 +1,140 @@
+name: User Roles PostgreSQL RLS
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/migrations/20261205115210_user_roles_foundation.sql'
+      - 'tests/sql/user_roles_*.sql'
+      - 'tests/integration/user_roles_local_auth.mjs'
+      - '.github/workflows/user-roles-rls.yml'
+permissions:
+  contents: read
+concurrency:
+  group: user-roles-rls-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  role-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: disposable-ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGDATABASE: postgres
+      PGUSER: postgres
+      PGPASSWORD: disposable-ci-only
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get -q update
+            sudo apt-get -qy install postgresql-client
+          fi
+      - name: Initialize synthetic Auth schema and roles
+        run: |
+          test "$PGHOST" = "127.0.0.1"
+          psql -X -v ON_ERROR_STOP=1 <<'SQL'
+          create role anon nologin;
+          create role authenticated nologin;
+          create role service_role nologin bypassrls;
+          create role supabase_auth_admin nologin;
+          create schema auth;
+          create table auth.users(id uuid primary key, raw_user_meta_data jsonb);
+          grant usage on schema public to anon, authenticated, service_role, supabase_auth_admin;
+          grant usage on schema auth to supabase_auth_admin;
+          grant select,delete on auth.users to supabase_auth_admin;
+          SQL
+      - name: Test role candidate in a rollback transaction
+        run: psql -X -v ON_ERROR_STOP=1 -f tests/sql/user_roles_regression.sql
+
+  real-auth-role-regression:
+    name: Real Supabase Auth / PostgREST trusted role registry
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
+        with:
+          version: 2.122.1
+      - name: Apply repository migration in a temporary unlinked project
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_ID
+          supabase --version
+          supabase init --help >/dev/null
+          supabase start --help >/dev/null
+          supabase status --help >/dev/null
+          stack_dir="$(mktemp -d "$RUNNER_TEMP/algoacademy-role.XXXXXX")"
+          echo "LOCAL_ROLE_DIR=$stack_dir" >> "$GITHUB_ENV"
+          cd "$stack_dir"
+          umask 077
+          supabase init
+          mkdir -p supabase/migrations
+          name="20261205115210_user_roles_foundation.sql"
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261205115210_user_roles_foundation.sql" "supabase/migrations/$name"
+          cmp "supabase/migrations/$name" "$GITHUB_WORKSPACE/supabase/migrations/20261205115210_user_roles_foundation.sql"
+          echo "LOCAL_ROLE_MIGRATION=$name" >> "$GITHUB_ENV"
+          network="algoacademy-role-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker network create --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network" >/dev/null
+          echo "LOCAL_ROLE_NETWORK=$network" >> "$GITHUB_ENV"
+          supabase start --network-id "$network" >/dev/null
+          supabase status -o json > "$stack_dir/status.json"
+      - name: Run real Auth role integration
+        env:
+          ALGOACADEMY_LOCAL_CI: I_CONFIRM_EPHEMERAL_LOOPBACK
+        run: |
+          if ! command -v psql >/dev/null; then
+            sudo apt-get -q update
+            sudo apt-get -qy install postgresql-client
+          fi
+          node --check tests/integration/user_roles_local_auth.mjs
+          node tests/integration/user_roles_local_auth.mjs "$LOCAL_ROLE_DIR/status.json"
+      - name: Verify exact repository migration history
+        shell: bash
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          [[ "$LOCAL_ROLE_MIGRATION" =~ ^[0-9]{14}_user_roles_foundation\.sql$ ]]
+          version="${LOCAL_ROLE_MIGRATION%%_*}"
+          cd "$LOCAL_ROLE_DIR"
+          supabase migration list --help >/dev/null
+          supabase migration list --local
+          actual="$(psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -Atq -v ON_ERROR_STOP=1 -c "select version from supabase_migrations.schema_migrations where version='$version'")"
+          test "$actual" = "$version"
+          printf 'VERIFIED_MIGRATION_FILE=%s\n' "$LOCAL_ROLE_MIGRATION"
+          printf 'VERIFIED_MIGRATION_SHA256=%s\n' "$(sha256sum "supabase/migrations/$LOCAL_ROLE_MIGRATION" | cut -d' ' -f1)"
+      - name: Stop disposable stack
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${LOCAL_ROLE_DIR:-}" && "$LOCAL_ROLE_DIR" == "$RUNNER_TEMP"/algoacademy-role.* && -d "$LOCAL_ROLE_DIR" ]]; then
+            cd "$LOCAL_ROLE_DIR"
+            if [[ -d supabase ]]; then
+              supabase stop --no-backup >/dev/null
+            fi
+            cd "$RUNNER_TEMP"
+            rm -rf -- "$LOCAL_ROLE_DIR"
+          fi
+          if [[ "${LOCAL_ROLE_NETWORK:-}" == algoacademy-role-* ]]; then
+            docker network rm "$LOCAL_ROLE_NETWORK" >/dev/null
+          fi

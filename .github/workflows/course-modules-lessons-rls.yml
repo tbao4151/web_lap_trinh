@@ -1,0 +1,95 @@
+name: Course modules and lessons nested RLS
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/proposals/course_modules_lessons_readonly.sql'
+      - 'tests/sql/course_modules_lessons_*.sql'
+      - 'tests/integration/course_modules_lessons_local.mjs'
+      - '.github/workflows/course-modules-lessons-rls.yml'
+permissions:
+  contents: read
+concurrency:
+  group: nested-course-rls-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  nested-rls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
+        with:
+          version: 2.122.1
+      - name: Generate exact candidate migration in unlinked local stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_ID
+          supabase --version
+          supabase init --help >/dev/null
+          supabase migration new --help >/dev/null
+          supabase start --help >/dev/null
+          supabase status --help >/dev/null
+          if ! command -v psql >/dev/null; then
+            sudo apt-get -q update
+            sudo apt-get -qy install postgresql-client
+          fi
+          stack_dir="$(mktemp -d "$RUNNER_TEMP/algoacademy-nested.XXXXXX")"
+          echo "LOCAL_NESTED_DIR=$stack_dir" >> "$GITHUB_ENV"
+          cd "$stack_dir"
+          umask 077
+          supabase init
+          mkdir -p supabase/migrations
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261120203000_cp_courses_readonly_rls.sql" supabase/migrations/
+          supabase migration new course_modules_lessons_readonly
+          shopt -s nullglob
+          migrations=(supabase/migrations/*_course_modules_lessons_readonly.sql)
+          test "${#migrations[@]}" -eq 1
+          migration="${migrations[0]}"
+          name="$(basename "$migration")"
+          [[ "$name" =~ ^[0-9]{14}_course_modules_lessons_readonly\.sql$ ]]
+          cp "$GITHUB_WORKSPACE/supabase/proposals/course_modules_lessons_readonly.sql" "$migration"
+          cmp "$migration" "$GITHUB_WORKSPACE/supabase/proposals/course_modules_lessons_readonly.sql"
+          echo "LOCAL_NESTED_MIGRATION=$name" >> "$GITHUB_ENV"
+          network="algoacademy-nested-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker network create --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network" >/dev/null
+          echo "LOCAL_NESTED_NETWORK=$network" >> "$GITHUB_ENV"
+          supabase start --network-id "$network" >/dev/null
+          supabase status -o json > "$stack_dir/status.json"
+      - name: PostgreSQL regression and exact migration ledger
+        shell: bash
+        env:
+          PGPASSWORD: postgres
+        run: |
+          set -euo pipefail
+          psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -v ON_ERROR_STOP=1 -f tests/sql/course_modules_lessons_regression.sql
+          version="${LOCAL_NESTED_MIGRATION%%_*}"
+          [[ "$version" =~ ^[0-9]{14}$ ]]
+          actual="$(psql -X -h 127.0.0.1 -p 54322 -U postgres -d postgres -Atq -v ON_ERROR_STOP=1 -c "select version from supabase_migrations.schema_migrations where version='$version'")"
+          test "$actual" = "$version"
+          printf 'VERIFIED_MIGRATION_FILE=%s\n' "$LOCAL_NESTED_MIGRATION"
+          printf 'VERIFIED_MIGRATION_SHA256=%s\n' "$(sha256sum "$LOCAL_NESTED_DIR/supabase/migrations/$LOCAL_NESTED_MIGRATION" | cut -d' ' -f1)"
+      - name: Real Auth JWT and PostgREST direct/embedded tests
+        env:
+          ALGOACADEMY_LOCAL_CI: I_CONFIRM_EPHEMERAL_LOOPBACK
+        run: |
+          node --check tests/integration/course_modules_lessons_local.mjs
+          node tests/integration/course_modules_lessons_local.mjs "$LOCAL_NESTED_DIR/status.json"
+      - name: Stop disposable stack
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "${LOCAL_NESTED_DIR:-}" && "$LOCAL_NESTED_DIR" == "$RUNNER_TEMP"/algoacademy-nested.* && -d "$LOCAL_NESTED_DIR" ]]; then
+            cd "$LOCAL_NESTED_DIR"
+            if [[ -d supabase ]]; then supabase stop --no-backup >/dev/null; fi
+            cd "$RUNNER_TEMP"
+            rm -rf -- "$LOCAL_NESTED_DIR"
+          fi
+          if [[ "${LOCAL_NESTED_NETWORK:-}" == algoacademy-nested-* ]]; then docker network rm "$LOCAL_NESTED_NETWORK" >/dev/null; fi
