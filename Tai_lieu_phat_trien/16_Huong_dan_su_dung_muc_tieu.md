@@ -38,3 +38,7 @@ Admin cấp role đúng. Vào Teaching Studio; tạo khóa draft, module, lesson
 | A/B | Đổi UUID trên API | Không đọc/sửa dữ liệu người khác |
 
 Ghi version/SHA, tài khoản thử, thời gian, steps, expected/actual, status, defect ID, cleanup. Chỉ công bố hướng dẫn chính thức sau nghiệm thu và owner release approval.
+
+## 6. Luồng sử dụng mở rộng v0.2
+
+Learner hỏi đáp theo bài hoặc mở ticket riêng cho giáo viên; xem lịch học/lớp, link buổi học và recording được phép; thực hiện diagnostic/checkpoint, xem feedback theo rubric. Sau contest rated/finalized, xem rating và lịch sử biến động, leaderboard theo scope, thống kê đề; chỉ chia sẻ portfolio khi opt-in. Có thể review khóa đã tham gia đủ điều kiện; báo cáo nội dung sai/vi phạm. Teacher quản lý tài liệu có nguồn, lịch/attendance, assessment và trả lời ticket lớp; moderator xử lý báo cáo có audit. Knowledge Library là kho chuyên đề C++/Python đã duyệt. Các chức năng này chỉ xuất hiện như dữ liệu thật sau test TC-13–TC-19 và approval tương ứng.

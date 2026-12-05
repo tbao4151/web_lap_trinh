@@ -1,6 +1,6 @@
 # AlgoAcademy — Bộ hồ sơ phát triển sản phẩm
 
-**Phiên bản:** 0.1.0 | **Ngày:** 05/12/2026 | **Trạng thái:** Đề xuất đặc tả mục tiêu, chờ chủ dự án duyệt.  
+**Phiên bản:** 0.2.0 | **Ngày:** 05/12/2026 | **Trạng thái:** Bản đặc tả mục tiêu đã được đồng ý bổ sung benchmark và các nhóm chức năng v0.2; chờ tích hợp vào main. Không phải phê duyệt production.  
 **Repository:** [web_lap_trinh](https://github.com/tbao4151/web_lap_trinh)  
 **Phạm vi đã chốt:** Competitive Programming, C++ và Python.
 
@@ -26,6 +26,14 @@
 | [14_Van_hanh_va_phat_hanh.md](14_Van_hanh_va_phat_hanh.md) | CI/CD, vận hành, backup, reset khi release | DevOps, admin |
 | [15_Quy_trinh_Agent_va_quyet_dinh.md](15_Quy_trinh_Agent_va_quyet_dinh.md) | Handoff, ADR, risk register, change control | Mọi agent |
 | [16_Huong_dan_su_dung_muc_tieu.md](16_Huong_dan_su_dung_muc_tieu.md) | Hướng dẫn người dùng theo vai trò khi hoàn thiện | UAT, support |
+| [17_Phan_tich_doi_thu_va_Benchmark.md](17_Phan_tich_doi_thu_va_Benchmark.md) | Benchmark 28Tech và nền tảng tham khảo; khoảng cách sản phẩm | Product, mọi agent |
+| [18_He_thong_cong_dong_Rating_va_Thanh_tich.md](18_He_thong_cong_dong_Rating_va_Thanh_tich.md) | Cộng đồng, rating, leaderboard, support, review, portfolio | Dev, QA, moderation |
+| [19_Chien_luoc_phat_trien_kho_hoc_lieu.md](19_Chien_luoc_phat_trien_kho_hoc_lieu.md) | Quy mô học liệu, CMS, assessment, lớp học trực tiếp, chất lượng | Content, teacher, PM |
+
+## Lịch sử phiên bản
+
+- 0.1.0: 17 file nền tảng, SRS, kiến trúc, bảo mật, roadmap.
+- 0.2.0: 20 file; bổ sung benchmark, cộng đồng/rating/thành tích, chiến lược học liệu, đồng bộ FR/ERD/API/TC/backlog. Giữ nguyên cổng Auth/Judge và Free-only; không thêm thanh toán hay ngành học khác.
 
 ## Thứ tự ưu tiên nguồn
 

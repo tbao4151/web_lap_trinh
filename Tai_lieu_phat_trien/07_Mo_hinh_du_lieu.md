@@ -76,3 +76,22 @@ PR #43 learner_profiles, #49 competitive_topics, #50 revoke EXECUTE, #53 cp_cour
 ## 5. Dữ liệu và retention
 
 Dữ liệu sample/fixture ghi rõ nguồn và môi trường, không upload user thật vào repo. Không commit passwords, JWT, service role, hidden tests private. Dữ liệu personal export/delete theo policy được owner duyệt; backup/restore và quy trình data-preserving migration khi đã có người dùng.
+
+## 6. Mô hình bổ sung v0.2 (logical, chưa có migration)
+
+| Entity | Quan hệ / trường chính | Quyền và ràng buộc |
+|---|---|---|
+| discussion_threads/posts | problem/lesson/contest FK, author, parent, body, spoiler, visibility/status, revision | Target FK thực/association, depth bounded, public theo gate; own write, moderator |
+| moderation_reports/actions | post/thread FK, reporter, reason, status, reviewer, decision, audit | Reporter own; moderator assigned; dedup; không public |
+| support_tickets/messages | learner, class/course/problem FK hợp lệ, assignee, state, message | Owner/assigned teacher, private; audit |
+| rating_rules/events | rules_version, contest_id, user_id, revision, old/new, rank, calculated_at | Server-only, unique event, immutable ledger, deterministic recompute |
+| public_profiles | user_id unique, alias unique, opt_in, visible_fields | Private default; allowlist projection; không email/class |
+| problem_statistics | problem/version, period, counters, computed_at | Derived trusted submission events, no client write; freeze/privacy |
+| achievements/awards | rule_version, user_id, evidence, awarded_at | Unique rule/user/version; private unless opt-in |
+| course_reviews | course_id,user_id,score,text,moderation_status,revision | Unique course/user; enrollment eligibility; visible aggregate only |
+| class_sessions/attendance | class_id, start/end, agenda, private join/recording refs; session/member/state | Teacher/member scope; unique attendance per session/member; audit |
+| assessment_definitions/attempts/results | course/module/class, rubric_version, item associations, user, start/end, status, score | Versioned; answer private; unique attempt/idempotency; own/class scope |
+| content_assets/revisions | owner, kind, mime, size, checksum, storage_ref/link, license, visibility, review state | Private/public separation, approved revision; no executable |
+| library_articles/article_topics | slug, author, revision, status, topic FK | Published-only; author/reviewer write |
+
+Các quan hệ này phải được phân rã thành migrations độc lập theo B021–B032; không chạy SQL từ bảng thiết kế. Leaderboard là projection từ events/submissions; không tạo dữ liệu rating giả. Đối chiếu [18](18_He_thong_cong_dong_Rating_va_Thanh_tich.md), [19](19_Chien_luoc_phat_trien_kho_hoc_lieu.md) và security/QA trước khi thiết kế index, constraints, RLS, retention.

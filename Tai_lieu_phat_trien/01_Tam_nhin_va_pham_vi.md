@@ -42,3 +42,7 @@ Public Academy (khám phá); Learning Studio (học tương tác); Coding Lab v�
 ## 6. Phát hành theo giá trị
 
 Alpha nội bộ: Auth + nội dung học + luyện một lát cắt an toàn. Beta: Judge thật, bank có học liệu kiểm duyệt, lớp học và tiến độ. V1 chính thức: toàn bộ P0/P1 đã được nghiệm thu, security/release gate đạt; P2/P3 theo nhu cầu và năng lực hạ tầng. Các mốc này không phải deadline cam kết.
+
+## 7. Mở rộng v0.2
+
+Tham chiếu [benchmark](17_Phan_tich_doi_thu_va_Benchmark.md), mục tiêu bổ sung community/support, rating/leaderboard, thống kê đề, đánh giá đầu vào và định kỳ, lịch buổi học/link trực tuyến, CMS, thư viện kiến thức, review và portfolio. Đây là các năng lực trong phạm vi đào tạo lập trình thi đấu, không phải mở rộng kinh doanh. Ưu tiên giá trị học tập và chất lượng học liệu; chỉ tiêu số lượng xem 19. Không triển khai các tính năng phụ trước security/Judge và moderation tương ứng.

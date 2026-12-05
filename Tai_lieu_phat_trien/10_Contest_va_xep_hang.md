@@ -25,3 +25,7 @@ Không lộ đề trước start, hidden tests/editorials, code đối thủ, fr
 ## 5. AC
 
 Hai tài khoản/lớp, trước/đúng/sau thời gian, registration denied, late submit, queue after end, freeze leak, tie, duplicate submit, rejudge, virtual isolation, mất mạng, UTC và múi giờ hiển thị. Scoreboard khớp fixtures IOI/ICPC độc lập. Chỉ khi Judge thật và các test này đạt mới mở contest thật.
+
+## 6. Rating và thống kê v0.2
+
+Rating là hệ thống độc lập với điểm contest và mastery học tập. Áp dụng [18](18_He_thong_cong_dong_Rating_va_Thanh_tich.md): eligibility rated/finalized, versioned rules, immutable event ledger, deterministic recompute/rejudge, opt-in profile và privacy-aware global/topic/class board. Không tính practice/virtual/unrated hoặc contest hủy. Đề xuất hệ số/thang rating phải benchmark và duyệt trước triển khai. TC-14 là cổng riêng sau Judge/scoring.

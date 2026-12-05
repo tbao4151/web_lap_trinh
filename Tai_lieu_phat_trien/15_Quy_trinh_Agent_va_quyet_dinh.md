@@ -49,3 +49,14 @@ Ngày; main SHA; PR HEAD; UI Demo/Real; ticket FR; file/commit/PR URL; CI/local/
 ## 6. Change control
 
 Đổi chức năng/mô hình/quyền/chi phí: tạo proposal có lý do, tác động FR/NFR/schema/security/UX/roadmap, lựa chọn và rollback, owner duyệt nếu thay scope. Sau duyệt cập nhật bộ tài liệu liên quan cùng PR. Các chi tiết chưa được quyết định (retention, toolchain, hardware, scoring defaults, target capacity) là đề xuất, không ngầm cấp quyền triển khai. Không sửa lịch tự động khi xử lý thủ công.
+
+## 7. Bổ sung quyết định v0.2
+
+- ADR-011 (đã đồng ý đưa vào đặc tả 05/12/2026): benchmark 28Tech/Codeforces/VNOI/USACO, bổ sung community, rating, leaderboard, support, assessments, class sessions, CMS, library, achievement, portfolio và review; không thay đổi C++/Python-only, Free-only, no production/no schedule. Không coi là đã phát hành hay phê duyệt thuật toán/hạ tầng cụ thể.
+- ADR-012 (đề xuất): rating ledger versioned, public profile opt-in, moderation trước community; hệ số, initial rank, retention và release scope cần review.
+- R-11: nội dung vi phạm quyền sử dụng hoặc không được kiểm chứng (High); provenance và TC-19, content lead.
+- R-12: community/leaderboard lộ PII trẻ em, spoil contest hoặc spam (High); private default, moderation, TC-13–15, security.
+- R-13: rating sai sau rejudge/duplicate hoặc thống kê thổi phồng (High); deterministic event ledger, distinct counts, TC-14.
+- R-14: vượt Free vì video/file/queue (Medium); giới hạn dung lượng, link hợp pháp, benchmark, không paid.
+
+Agent đọc 17–19 khi làm FR mới, cập nhật SRS/data/API/TC/backlog theo ID. Không triển khai community/rating trước dependency. Không tự suy diễn việc owner đồng ý đặc tả thành cho phép merge main.

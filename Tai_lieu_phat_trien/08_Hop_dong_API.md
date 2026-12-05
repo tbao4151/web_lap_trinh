@@ -35,3 +35,19 @@ Ví dụ submit (đề xuất):
 Idempotency-Key là UUID do client tạo cho một lần thao tác; server unique theo user + action + key, cùng key khác body trả 409. Response 202: submissionId, status queued, requestId. Polling/backoff hoặc realtime có authorization; state terminal chỉ worker/coordinator cập nhật.
 
 Error shape: error.code (stable), error.message (safe), error.fields (optional), requestId. Không nhúng hidden input/expected output/service key. Public cache chỉ Published version; private no-store. Contract tests bao gồm response schema, auth, invalid input, retry, direct IDOR và payload leakage.
+
+## 3. API contract bổ sung v0.2
+
+| Nhóm | Method/path đề xuất | Access/response |
+|---|---|---|
+| Discussion | GET/POST /api/v1/discussions/:id/posts; PATCH/DELETE /posts/:id | Parent visibility, own, spoiler gate, sanitize, pagination |
+| Moderation | POST /api/v1/reports; GET /api/v1/admin/moderation; POST /moderation/:id/decision | Auth/role, private reporter, audit |
+| Support | GET/POST /api/v1/me/support; POST /support/:id/messages | Owner/assigned teacher |
+| Rating | GET /api/v1/ratings/me; GET /api/v1/leaderboards; GET /api/v1/profiles/:alias | Public opt-in/own/class scope, derived read only |
+| Problem stats | GET /api/v1/problems/:slug/statistics | Aggregated, no hidden/PII, freeze policy |
+| Class sessions | GET /api/v1/classes/:id/sessions; POST/PATCH teacher sessions; PUT attendance | Membership, teacher ownership, private URLs no-store |
+| Assessment | GET /api/v1/assessments/:id; POST /attempts; PUT /attempts/:id/answers; POST /attempts/:id/finish | Time/eligibility/idempotency; no answer leakage |
+| CMS/library | GET /api/v1/library; teacher asset create/revise/review; signed download | Published projection or owner/reviewer; type/size/license |
+| Review/achievement | GET/POST /api/v1/courses/:id/reviews; GET /api/v1/me/achievements | Enrollment, moderation, opt-in projection |
+
+All endpoints are proposals, not live APIs. Reuse existing validation/auth conventions. No browser endpoint for rating computation or achievement grant; trusted events and audited jobs only. No external messaging/meeting automation implied.

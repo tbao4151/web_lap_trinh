@@ -35,3 +35,7 @@ Draft → validation schema → review sư phạm + kỹ thuật → kiểm th�
 ## 5. Kế hoạch nội dung đề xuất
 
 Mỗi lát cắt ưu tiên 1 module, bài lý thuyết đầy đủ, bộ bài luyện có test và một checkpoint; sau khi nghiệm thu mới nhân rộng. Đề xuất pilot C++ I/O, mảng, prefix sum; Python tương ứng. Chỉ ghi số lượng đã biên soạn từ dữ liệu thật, không cam kết quy mô nội dung trước khi có tác giả và nguồn hợp lệ.
+
+## 6. Kế hoạch kho học liệu v0.2
+
+Áp dụng [19_Chien_luoc_phat_trien_kho_hoc_lieu.md](19_Chien_luoc_phat_trien_kho_hoc_lieu.md) để lập inventory, pilot/V1/trưởng thành, phân bổ track, quy trình biên soạn/review, CMS và assessment. Chỉ tiêu quy mô là định hướng, không được tự tính nội dung mock hoặc tạo hàng loạt bài chưa kiểm duyệt. Tham chiếu đối thủ ở 17 chỉ để benchmark; không sao chép nội dung. Mỗi problem published cần evidence Judge/reference/test và nguồn hợp lệ.

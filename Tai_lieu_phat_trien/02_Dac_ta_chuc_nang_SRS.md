@@ -88,3 +88,22 @@ Mỗi FR dưới đây là một nhóm chức năng có thể phân rã thành t
 - Mỗi thao tác ghi phải có validation, thông báo kết quả, chống double submit, kiểm tra quyền, xử lý lỗi và audit nếu nhạy cảm.
 - Không hiển thị chức năng thanh toán/AI/C/Java trong UI đích; giữ dữ liệu Demo cũ cho đến khi chuyển đổi an toàn.
 - Mọi FR chỉ Done khi có luồng thật, test tương ứng, review và bằng chứng ở đúng SHA.
+
+## H. Mở rộng v0.2 — Community, đánh giá, học liệu và thi đấu
+
+| ID | Ưu tiên | Chức năng chính và chức năng con | AC tối thiểu |
+|---|---|---|---|
+| FR-COM-01 | P1 | Hỏi đáp/thảo luận theo bài học, bài tập, contest; reply, spoiler, filter, phân trang | Chỉ người có quyền; XSS/spam guard; không lộ lời giải đang khóa |
+| FR-COM-02 | P1 | Báo cáo vi phạm, hàng chờ moderation, ẩn/khóa, khiếu nại và audit | Moderator server guard; không lộ reporter; có quy trình xử lý |
+| FR-SUP-04 | P1 | Help ticket riêng: hỏi giáo viên/trợ giảng được phân công, trạng thái và phản hồi | Own/assigned scope, không public code/PII |
+| FR-RAT-01 | P1 | Rating contest, rank, lịch sử, biểu đồ, provisional, rejudge | Chỉ rated/finalized; versioned event ledger, deterministic, idempotent |
+| FR-RAT-02 | P1 | Leaderboard global/topic/time/class, số bài giải duy nhất, search và filter | Privacy opt-in, class scope; không lộ freeze; không đếm submit lặp |
+| FR-STAT-01 | P1 | Thống kê bài tập: % AC, submission count, unique solver, breakdown | Nguồn thật, công thức công khai, tách infra; zero denominator không chia |
+| FR-CLS-01 | P1 | Lịch lớp, agenda, link buổi học online, attendance, recording/tài liệu xem lại | Membership; link private, UTC; không mua dịch vụ hay tự tạo meeting |
+| FR-ASM-01 | P1 | Diagnostic, checkpoint, kiểm tra định kỳ/cuối khóa, thi thử HSG, rubric và feedback | Versioned attempts, thời gian/quyền server, đáp án mở đúng rule |
+| FR-CMS-01 | P1 | Quản lý PDF/slide/video/link, metadata, version, license, review, download | Safe type/size, ACL, provenance, không lộ teacher/hidden data |
+| FR-LIB-01 | P2 | Thư viện kiến thức, bài chuyên đề, cẩm nang, search/tags | Published-only, có nguồn/review, chỉ C++/Python CP |
+| FR-ACH-01 | P2 | Huy hiệu, mốc kỹ năng, thành tích, hồ sơ/portfolio chia sẻ opt-in | Evidence thật, award unique, không mặc định public dữ liệu trẻ em |
+| FR-REV-01 | P2 | Nhận xét/đánh giá khóa học, edit, moderation và phản hồi tác giả | Eligibility dựa enrollment, unique user/course, không review giả |
+
+Chi tiết FR-COM/RAT/STAT/ACH/REV/SUP ở [18](18_He_thong_cong_dong_Rating_va_Thanh_tich.md); FR-CLS/ASM/CMS/LIB ở [19](19_Chien_luoc_phat_trien_kho_hoc_lieu.md). Không bổ sung DM, thanh toán, video streaming riêng hoặc AI trả phí. Tính năng P1 phụ thuộc milestone nền tảng và cổng chất lượng; owner chốt phạm vi V1 trước release.

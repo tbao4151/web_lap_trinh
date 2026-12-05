@@ -40,3 +40,17 @@ Các ID FR trong bảng bỏ tiền tố FR cho gọn. Thêm case cụ thể ở
 ## 4. Definition of Done và release gate
 
 Ticket có FR/AC, code/test/docs, review, no conflicts, checks hợp lệ, preview, security và rollback. Chỉ mark Done (Integrated) khi main đã chứa thay đổi sau release được phê duyệt; Development-validated và CI-passed là trạng thái riêng. UAT người dùng thực test J01–J06, ghi issue severity, owner sign-off. Không release khi thiếu JWT thật cho Auth/RLS, thiếu Judge isolation, lỗi critical/high, hoặc thiếu approval. Không merge main/deploy production cho đến khi chủ dự án cho phép cụ thể.
+
+## 5. Traceability mở rộng v0.2
+
+| Test ID | FR | Điều kiện Pass |
+|---|---|---|
+| TC-13 | COM-01/02, SUP-04 | Own/class/assigned scope; report private; XSS/spam, moderation và spoiler/contest gate qua HTTP |
+| TC-14 | RAT-01/02, STAT-01 | Deterministic rating và ties, idempotent finalize/rejudge, unrated/virtual không đổi rating, AC distinct, zero denominator, freeze/opt-out |
+| TC-15 | ACH-01, REV-01 | Award unique, evidence thật; enrollment eligibility, review moderation, privacy cache invalidation |
+| TC-16 | ASM-01 | Attempt version, deadline, idempotency, answer access, rubric reproducible, class scope |
+| TC-17 | CLS-01 | Private meeting/recording link, membership, UTC, attendance correction audit |
+| TC-18 | CMS-01, LIB-01 | Safe file type/size, storage ACL, source/license, published revision, teacher note/hidden data denied |
+| TC-19 | Content quality | Published items reviewed, provenance, reference/negative solutions, sample and hidden cases verified; unique published inventory |
+
+UAT bổ sung J07–J11 từ 03. Các feature này có test gate riêng, không coi benchmark đối thủ là bằng chứng nghiệm thu. Mỗi release xác định scope đã duyệt và feature flags; không công bố chức năng chưa có backend.

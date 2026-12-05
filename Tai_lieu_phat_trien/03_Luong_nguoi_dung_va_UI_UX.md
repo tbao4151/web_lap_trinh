@@ -42,3 +42,15 @@ Giữ design system hiện có (tokens, light/dark, tiếng Việt, font đọc/
 ## 5. Demo và dữ liệu thật
 
 Demo có banner rõ; role switcher chỉ cho Demo, không dùng để xác thực. Khi chuyển mỗi luồng sang backend thật, giữ đường trải nghiệm Demo tách biệt, không chuyển localStorage riêng tư thành dữ liệu server mà không có cơ chế người dùng duyệt. Khi backend mất kết nối, báo không khả dụng; không fallback dữ liệu giả để hiển thị kết quả thật.
+
+## 6. UX bổ sung v0.2
+
+| Journey | Màn hình/luồng | Ngoại lệ |
+|---|---|---|
+| J07 Hỏi đáp | Tab thảo luận bài học/đề → hỏi/reply → spoiler/report → phản hồi; ticket hỗ trợ riêng trong dashboard | Contest khóa thảo luận, spam, moderation, offline |
+| J08 Thành tích | Bảng xếp hạng theo tab rating/solved/topic/time/class → profile opt-in → biểu đồ rating/portfolio | Unrated, không dữ liệu, private profile, frozen scoreboard |
+| J09 Lớp trực tuyến | Lịch nội bộ → chi tiết buổi học → link được phép → tài liệu/xem lại → bài giao | Thành viên bị thu hồi, link hết hạn, chưa có recording |
+| J10 Đánh giá | Diagnostic/checkpoint → attempt → kết quả theo topic → kế hoạch ôn | Hết giờ, retry, đáp án chưa mở |
+| J11 Nội dung | CMS tài liệu → nguồn/license → review/publish; thư viện search/tag; review khóa học | File không hợp lệ, không có quyền, revision conflict |
+
+Đề xuất thêm routes theo kiến trúc hiện có: /hoc/ho-tro, /hoc/danh-gia, /hoc/lich-hoc, /xep-hang, /ho-so/[alias], /thu-vien, /giang-vien/hoc-lieu và /quan-tri/kiem-duyet. Kiểm tra routes thật trước khi tạo; không copy layout đối thủ. Giữ profile riêng mặc định, không hiện link private trong public cache. Hiển thị nguồn/công thức cho rating và % AC; chưa có dữ liệu thật thì empty state, không tạo số liệu giả.

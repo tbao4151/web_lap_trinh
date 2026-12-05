@@ -43,3 +43,12 @@ Tên hiển thị/mục tiêu là cần thiết; email để Auth, không public
 ## 5. Cổng bảo mật
 
 Trước release: test SQL structural/behavior, JWT/PostgREST thật, role guards, XSS/CSRF, hidden test isolation, dependency scan, review migrations, kiểm tra advisor; zero lỗi critical/high chưa xử lý. Security Advisor 0 không đồng nghĩa hệ thống an toàn toàn diện. Chỉ test trên môi trường được phép. Không thao tác production, paid tier hoặc lịch tự động ngoài phê duyệt.
+
+## 6. Quyền bổ sung v0.2
+
+- Community: public only khi thread được phép và đã qua policy; learner own mutation; moderator permission server-side, report private, audit. Không mở DM mặc định; tránh thông tin liên lạc của trẻ em.
+- Rating/leaderboard: server-derived, worker không trực tiếp cấp role/rating; client chỉ đọc projection được phép; không public profile nếu chưa opt-in, không lộ lớp/PII/freeze.
+- Support ticket: learner owner và teacher được phân công; moderation không đồng nghĩa quyền đọc toàn bộ dữ liệu riêng.
+- Live session, attendance và recording: teacher của lớp/member được cấp; direct link/API private, no-store; không suy diễn attendance.
+- CMS/assessment: kiểm tra quyền tài liệu, metadata/file allowlist, license, signed URL, đáp án private; review chỉ learner đủ điều kiện; sanitize và rate limit.
+- Bổ sung negative tests TC-13–TC-19; không phát hành trước moderation và consent/retention policy được duyệt.
