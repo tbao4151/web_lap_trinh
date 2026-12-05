@@ -3,7 +3,7 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'supabase/proposals/course_modules_lessons_readonly.sql'
+      - 'supabase/migrations/20261205131656_course_modules_lessons_readonly.sql'
       - 'tests/sql/course_modules_lessons_*.sql'
       - 'tests/integration/course_modules_lessons_local.mjs'
       - '.github/workflows/course-modules-lessons-rls.yml'
@@ -26,14 +26,13 @@ jobs:
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13
         with:
           version: 2.122.1
-      - name: Generate exact candidate migration in unlinked local stack
+      - name: Apply exact repository migration in unlinked local stack
         shell: bash
         run: |
           set -euo pipefail
           unset SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD SUPABASE_PROJECT_ID
           supabase --version
           supabase init --help >/dev/null
-          supabase migration new --help >/dev/null
           supabase start --help >/dev/null
           supabase status --help >/dev/null
           if ! command -v psql >/dev/null; then
@@ -47,15 +46,9 @@ jobs:
           supabase init
           mkdir -p supabase/migrations
           cp "$GITHUB_WORKSPACE/supabase/migrations/20261120203000_cp_courses_readonly_rls.sql" supabase/migrations/
-          supabase migration new course_modules_lessons_readonly
-          shopt -s nullglob
-          migrations=(supabase/migrations/*_course_modules_lessons_readonly.sql)
-          test "${#migrations[@]}" -eq 1
-          migration="${migrations[0]}"
-          name="$(basename "$migration")"
-          [[ "$name" =~ ^[0-9]{14}_course_modules_lessons_readonly\.sql$ ]]
-          cp "$GITHUB_WORKSPACE/supabase/proposals/course_modules_lessons_readonly.sql" "$migration"
-          cmp "$migration" "$GITHUB_WORKSPACE/supabase/proposals/course_modules_lessons_readonly.sql"
+          name="20261205131656_course_modules_lessons_readonly.sql"
+          cp "$GITHUB_WORKSPACE/supabase/migrations/20261205131656_course_modules_lessons_readonly.sql" "supabase/migrations/$name"
+          cmp "supabase/migrations/$name" "$GITHUB_WORKSPACE/supabase/migrations/20261205131656_course_modules_lessons_readonly.sql"
           echo "LOCAL_NESTED_MIGRATION=$name" >> "$GITHUB_ENV"
           network="algoacademy-nested-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           docker network create --opt com.docker.network.bridge.host_binding_ipv4=127.0.0.1 "$network" >/dev/null

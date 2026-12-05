@@ -1,6 +1,6 @@
 # Course → module → lesson — backend contract and B005 review candidate
 
-**Status:** exact candidate and SQL behavior passed on authorized Development under rollback (2026-12-05); real HTTP CI pending. Main baseline f66cc58faecc190fa26f3105b670dc2527c19c3e. Product specification v0.2, FR-PUB-03, B005, TC-01. PR #52 previously contained a design-only contract; this increment implements its read-only metadata slice against the actual `public.cp_courses` table introduced by #53.
+**Status:** B005 real Auth/JWT CI passed; exact migration applied to authorized Development and persisted regression passed (2026-12-05). Main baseline f66cc58faecc190fa26f3105b670dc2527c19c3e. Product specification v0.2, FR-PUB-03, B005, TC-01. PR #52 previously contained a design-only contract; this increment implements its read-only metadata slice against the actual `public.cp_courses` table introduced by #53.
 
 ## Model and decisions
 
@@ -19,4 +19,7 @@ The exact candidate and regression SQL were executed against the existing owner-
 
 CI generates the filename via pinned Supabase CLI in a new unlinked loopback stack, copies exact candidate bytes, applies cp_courses dependency, runs the rollback SQL tests, verifies migration ledger/hash and uses two actual Auth accounts with signed metadata/JWTs for direct and nested HTTP RLS, write denial, ancestor changes and cleanup. No hosted secrets. Promote the reviewed candidate to the CLI-generated migration path only after all checks pass; reconcile management ledger before permanent Development application. Cloud-specific #50 migration has separate validation; this isolated stack is not a full cloud replay.
 
-This candidate is not yet a hosted migration, learner UI integration, or a production rollout. Follow [release policy](RELEASE_POLICY.md), batch compatible milestones, keep Free-only and existing schedules unchanged. B006 lesson blocks and course-detail adapters remain subsequent work.
+B005 is now a hosted Development migration, not learner UI integration or a production rollout. Follow [release policy](RELEASE_POLICY.md), batch compatible milestones, keep Free-only and existing schedules unchanged. B006 lesson blocks and course-detail adapters remain subsequent work.
+
+## B005 verified migration promotion
+At `91e8624b6a6af7450ddcb5b2d50f13df9739a00f`, [CI](https://github.com/tbao4151/web_lap_trinh/actions/runs/47524104410/job/145686629574) passed SQL, real JWT direct/embedded RLS and fixture cleanup. The exact CLI-generated file `20261205131656_course_modules_lessons_readonly.sql` (SHA-256 ab8db023ceb59a3f126745ffa68a5eb7cbfe09935e4cf447db1d58bc41ed8360) replaces the proposal. Applied the exact SQL to authorized Development, ledger `20261205135055`; persisted regression PASS, zero fixture users/courses/modules/lessons, RLS/FORCE RLS both tables. Advisor only two intentional INFO findings for existing role/audit tables. Do not blindly db push across the differing ledgers. CI now replays the exact repository migration. B006 remains a separate schema and UI gate.
